@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>أراضي بلاك ستي</title>
+<link href="https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@600&family=IBM+Plex+Sans+Arabic:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0d0c0a;--card:#191712;--gold:#d4af37;--text:#f3ecd9;--dim:#a79f89}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:640px;padding:20px;background:var(--bg);color:var(--text);font:16px/1.7 'IBM Plex Sans Arabic',sans-serif}
+h1,h2{font-family:'Reem Kufi',sans-serif;color:var(--gold);margin:8px 0}
+nav{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:12px 0}
+button,input,select{font:inherit;border-radius:6px;padding:10px;border:1px solid var(--gold)}
+button{background:var(--gold);color:#000;font-weight:600;cursor:pointer}
+button.o,nav button{background:transparent;color:var(--gold)}
+nav button.on{background:var(--gold);color:#000}
+input,select{width:100%;margin:5px 0;background:var(--bg);color:var(--text)}
+.plot{background:var(--card);border:2px dashed #6d5b22;padding:14px;margin:12px 0;overflow-wrap:anywhere}
+.coord{font:600 28px 'Reem Kufi',sans-serif;color:var(--gold)}
+small{color:var(--dim)}
+.thread{border-top:1px solid #3a3320;margin-top:10px;padding-top:8px}
+</style>
+</head>
+<body>
+<h1>أراضي بلاك ستي</h1>
+<small>برمجة فريق blck ctiy</small>
+<main id="app">جاري التحميل…</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+// ====== عبّي هذي من Supabase ======
+const URL_ = 'https://tnmtdvstrpkzdprhbpvr.supabase.co';
+const KEY  = 'sb_publishable_dIchJZYOIL8MNqStstFr8Q_lgOdrkLv';
+// ===================================
+const app = document.getElementById('app');
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const money = n => Number(n).toLocaleString('en') + ' $';
+const STATUS = {pending:'قيد الانتظار', approved:'مقبول', rejected:'مرفوض', accepted:'تم الاتفاق'};
+let db, me, tab = 'sell';
+
+const login = () => db.auth.signInWithOAuth({provider:'discord',
+  options:{scopes:'guilds.members.read', redirectTo: location.href.split('#')[0]}});
+const logout = async () => { await db.auth.signOut(); location.reload(); };
+
+function gate(msg){
+  app.innerHTML = `<div class="plot"><p>${msg}</p><button onclick="login()">دخول بحساب الديسكورد</button></div>`;
+}
+
+async function start(){
+  if (URL_.startsWith('PUT_')) return app.textContent = 'الموقع ينقصه رابط ومفتاح Supabase داخل index.html';
+  db = supabase.createClient(URL_, KEY);
+  const {data:{session}} = await db.auth.getSession();
+  if (!session) return gate('سجّل دخولك عشان نتأكد إنك داخل السيرفر.');
+  if (session.provider_token){
+    const {error} = await db.rpc('verify_me', {token: session.provider_token});
+    if (error) return gate(error.message.includes('not_in_server') ? 'أنت مو داخل السيرفر. ادخل السيرفر ثم سجّل من جديد.' : 'ما قدرنا نتحقق، جرّب مرة ثانية.');
+  }
+  const {data} = await db.from('members').select().maybeSingle();
+  if (!data || Date.now() - new Date(data.at) > 864e5) return gate('انتهت الجلسة، سجّل دخولك من جديد.');
+  me = data;
+  render();
+}
+
+async function render(){
+  const tabs = [['sell','بيع أرض'],['buy','شراء أرض'],['state','طلب من الدولة']];
+  if (me.ruler) tabs.push(['ruler','لوحة الحاكم']);
+  app.innerHTML = `<p>${esc(me.name)} ${me.ruler ? '(الحاكم)' : ''} <button class="o" onclick="render()">تحديث</button> <button class="o" onclick="logout()">خروج</button></p>
+    <nav>${tabs.map(t => `<button class="${tab===t[0]?'on':''}" onclick="tab='${t[0]}';render()">${t[1]}</button>`).join('')}</nav><div id="view">…</div>`;
+  const current = tab;
+  const L = await db.from('lands').select('*, offers(*)').order('id', {ascending:false});
+  const R = await db.from('requests').select().order('id', {ascending:false});
+  if (current !== tab) return;
+  if (L.error || R.error) return $('view').textContent = 'تعذر تحميل البيانات، اضغط تحديث.';
+  const lands = L.data, reqs = R.data;
+  let h = '';
+  if (tab === 'sell'){
+    h = `<h2>اعرض أرضك</h2><input id="owner" placeholder="اسم مالك الأرض"><input id="coord" placeholder="رقم الإحداثية"><input id="price" type="number" min="1" placeholder="السعر"><button onclick="sell()">اعرض للبيع</button>
+      <h2>أراضيك وعروض المشترين</h2>` + list(lands.filter(l => l.uid === me.uid), 'ما عرضت أي أرض للحين.');
+  } else if (tab === 'buy'){
+    h = list(lands.filter(l => l.uid !== me.uid && (l.status === 'open' || l.offers.length)), 'ما فيه أراضي معروضة حالياً.');
+  } else if (tab === 'state'){
+    h = `<h2>طلب أرض من الدولة</h2><input id="full" placeholder="الاسم الشخصي"><input id="no" placeholder="رقم الأرض">
+      <select id="kind" onchange="$('other').hidden=this.value!=='أخرى'"><option>مقر</option><option>بيت</option><option>أخرى</option></select>
+      <input id="other" placeholder="اكتب نوع الاستخدام" hidden><button onclick="ask()">أرسل الطلب</button>`
+      + reqs.filter(r => r.uid === me.uid).map(reqCard).join('');
+  } else if (me.ruler){
+    h = '<h2>طلبات الدولة</h2>' + (reqs.map(reqCard).join('') || '<p>ما فيه طلبات.</p>')
+      + '<h2>كل الأراضي والتفاوض</h2>' + list(lands, 'ما فيه أراضي.');
+  }
+  $('view').innerHTML = h;
+}
+
+const list = (a, empty) => a.map(landCard).join('') || `<p>${empty}</p>`;
+
+function landCard(l){
+  const threads = {};
+  l.offers.sort((a,b) => a.id - b.id).forEach(o => (threads[o.buyer] ||= []).push(o));
+  const seller = l.uid === me.uid, open = l.status === 'open';
+  let h = `<div class="plot"><div class="coord">${esc(l.coord)}</div><div>${money(l.price)} ${open ? '' : '(انباعت)'}</div>
+    <small>المالك: ${esc(l.owner_name)}، حساب العارض: ${esc(l.name)}</small>`;
+  for (const [buyer, t] of Object.entries(threads)){
+    const last = t[t.length-1];
+    h += '<div class="thread">' + t.map(o => `<div>${esc(o.name)}: ${money(o.amount)} ${o.status==='accepted' ? '✓ تم الاتفاق' : ''}</div>`).join('');
+    if (open && last.uid !== me.uid && (seller || buyer === me.uid))
+      h += `<button onclick="accept(${last.id})">أقبل ${money(last.amount)}</button>`;
+    if (open && seller) h += counter(l.id, buyer, 'سعرك المقابل');
+    h += '</div>';
+  }
+  if (open && !seller) h += counter(l.id, me.uid, 'اعرض سعرك');
+  return h + '</div>';
+}
+
+const counter = (land, buyer, label) =>
+  `<input id="a${land}_${buyer}" type="number" min="1" placeholder="${label}"><button class="o" onclick="offer(${land},'${buyer}')">أرسل السعر</button>`;
+
+function reqCard(r){
+  return `<div class="plot"><div class="coord">${esc(r.land_no)}</div><div>${esc(r.full_name)}، ${esc(r.kind)}</div>
+    <small>${esc(r.name)}: ${STATUS[r.status]}</small>${tab==='ruler' && r.status==='pending'
+    ? `<div><button onclick="decide(${r.id},'approved')">قبول</button> <button class="o" onclick="decide(${r.id},'rejected')">رفض</button></div>` : ''}</div>`;
+}
+
+async function done(q){
+  const {error} = await q;
+  if (error) alert('ما تمت العملية. حدّث الصفحة وجرّب.');
+  render();
+}
+function sell(){
+  const owner_name = $('owner').value.trim(), coord = $('coord').value.trim(), price = +$('price').value;
+  if (!owner_name || !coord || !(price > 0)) return alert('عبّي كل الخانات');
+  done(db.from('lands').insert({owner_name, coord, price: Math.round(price)}));
+}
+function offer(land_id, buyer){
+  const amount = Math.round(+$(`a${land_id}_${buyer}`).value);
+  if (!(amount > 0)) return alert('اكتب السعر');
+  done(db.from('offers').insert({land_id, buyer, amount}));
+}
+function accept(o){ if (confirm('تأكيد الاتفاق على هذا السعر؟')) done(db.rpc('accept_offer', {o})); }
+function ask(){
+  const full_name = $('full').value.trim(), land_no = $('no').value.trim();
+  const kind = $('kind').value === 'أخرى' ? $('other').value.trim() : $('kind').value;
+  if (!full_name || !land_no || !kind) return alert('عبّي كل الخانات');
+  done(db.from('requests').insert({full_name, land_no, kind}));
+}
+function decide(id, status){ done(db.from('requests').update({status}).eq('id', id)); }
+
+start();
+</script>
+</body>
+</html>
