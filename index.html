@@ -4,27 +4,42 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>أراضي بلاك ستي</title>
-<link href="https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@600&family=IBM+Plex+Sans+Arabic:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;800&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#0d0c0a;--card:#191712;--gold:#d4af37;--text:#f3ecd9;--dim:#a79f89}
+:root{--bg:#000;--card:#0b0b0b;--line:#2b2b2b;--text:#fff;--dim:#8d8d8d}
 *{box-sizing:border-box}
-body{margin:0 auto;max-width:640px;padding:20px;background:var(--bg);color:var(--text);font:16px/1.7 'IBM Plex Sans Arabic',sans-serif}
-h1,h2{font-family:'Reem Kufi',sans-serif;color:var(--gold);margin:8px 0}
-nav{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:12px 0}
-button,input,select{font:inherit;border-radius:6px;padding:10px;border:1px solid var(--gold)}
-button{background:var(--gold);color:#000;font-weight:600;cursor:pointer}
-button.o,nav button{background:transparent;color:var(--gold)}
-nav button.on{background:var(--gold);color:#000}
-input,select{width:100%;margin:5px 0;background:var(--bg);color:var(--text)}
-.plot{background:var(--card);border:2px dashed #6d5b22;padding:14px;margin:12px 0;overflow-wrap:anywhere}
-.coord{font:600 28px 'Reem Kufi',sans-serif;color:var(--gold)}
+body{margin:0 auto;max-width:680px;padding:22px 18px 60px;background:var(--bg);color:var(--text);font:16px/1.75 'Rubik',sans-serif}
+h1{font-weight:800;font-size:38px;line-height:1.2;margin:18px 0 2px;letter-spacing:-.5px}
+h2{font-weight:800;font-size:22px;margin:30px 0 10px;padding-bottom:8px;border-bottom:2px solid var(--text)}
+nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:0;margin:18px 0 6px;border:1px solid var(--text)}
+nav button{border:0;border-radius:0;border-inline-start:1px solid var(--text);padding:13px 6px;background:var(--bg);color:var(--text)}
+nav button:first-child{border-inline-start:0}
+nav button.on{background:var(--text);color:var(--bg)}
+button,input,select{font:inherit;border-radius:0;padding:12px;border:1px solid var(--text)}
+button{background:var(--text);color:var(--bg);font-weight:500;cursor:pointer;margin-top:6px}
+button.o{background:transparent;color:var(--text);border-color:#555}
+button:hover{opacity:.85}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--text);outline-offset:2px}
+input,select{width:100%;margin:6px 0;background:var(--bg);color:var(--text);border-color:#555}
+input:focus{border-color:var(--text)}
+input::placeholder{color:var(--dim)}
+.plot{background:var(--card);border:1px solid var(--line);border-inline-start:6px solid var(--text);padding:16px 18px;margin:16px 0;overflow-wrap:anywhere}
+.coord{font:800 40px/1.2 'Rubik',sans-serif;letter-spacing:1px;direction:ltr;text-align:right}
 small{color:var(--dim)}
-.thread{border-top:1px solid #3a3320;margin-top:10px;padding-top:8px}
+.thread{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
+@media(prefers-reduced-motion:no-preference){.plot{animation:in .25s ease-out}@keyframes in{from{opacity:0}to{opacity:1}}}
+.scroll{overflow-x:auto;margin:14px 0}
+table{width:100%;border-collapse:collapse;min-width:520px}
+th,td{border:1px solid var(--line);padding:10px 12px;text-align:right;vertical-align:top;overflow-wrap:anywhere}
+th{background:var(--text);color:var(--bg);font-weight:800;white-space:nowrap}
+td.num{font-weight:800;font-size:20px;direction:ltr;text-align:right}
+tr.neg td{background:var(--card)}
+tr.done td{color:var(--dim)}
 </style>
 </head>
 <body>
 <h1>أراضي بلاك ستي</h1>
-<small>برمجة فريق blck ctiy</small>
+<small>بيع وشراء الأراضي، برمجة فريق blck ctiy</small>
 <main id="app">جاري التحميل…</main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -84,41 +99,45 @@ async function render(){
     h = `<h2>طلب أرض من الدولة</h2><input id="full" placeholder="الاسم الشخصي"><input id="no" placeholder="رقم الأرض">
       <select id="kind" onchange="$('other').hidden=this.value!=='أخرى'"><option>مقر</option><option>بيت</option><option>أخرى</option></select>
       <input id="other" placeholder="اكتب نوع الاستخدام" hidden><button onclick="ask()">أرسل الطلب</button>`
-      + reqs.filter(r => r.uid === me.uid).map(reqCard).join('');
+      + '<h2>طلباتك</h2>' + reqTable(reqs.filter(r => r.uid === me.uid), 'ما قدمت أي طلب للحين.');
   } else if (me.ruler){
-    h = '<h2>طلبات الدولة</h2>' + (reqs.map(reqCard).join('') || '<p>ما فيه طلبات.</p>')
+    h = '<h2>طلبات الدولة</h2>' + reqTable(reqs, 'ما فيه طلبات.')
       + '<h2>كل الأراضي والتفاوض</h2>' + list(lands, 'ما فيه أراضي.');
   }
   $('view').innerHTML = h;
 }
 
-const list = (a, empty) => a.map(landCard).join('') || `<p>${empty}</p>`;
+const list = (a, empty) => a.length ? `<div class="scroll"><table>
+  <tr><th>الإحداثية</th><th>المالك</th><th>السعر</th><th>الحالة</th><th>العارض</th></tr>
+  ${a.map(landRows).join('')}</table></div>` : `<p>${empty}</p>`;
 
-function landCard(l){
+function landRows(l){
   const threads = {};
-  l.offers.sort((a,b) => a.id - b.id).forEach(o => (threads[o.buyer] ||= []).push(o));
+  l.offers.sort((x,y) => x.id - y.id).forEach(o => (threads[o.buyer] ||= []).push(o));
   const seller = l.uid === me.uid, open = l.status === 'open';
-  let h = `<div class="plot"><div class="coord">${esc(l.coord)}</div><div>${money(l.price)} ${open ? '' : '(انباعت)'}</div>
-    <small>المالك: ${esc(l.owner_name)}، حساب العارض: ${esc(l.name)}</small>`;
+  let n = '';
   for (const [buyer, t] of Object.entries(threads)){
     const last = t[t.length-1];
-    h += '<div class="thread">' + t.map(o => `<div>${esc(o.name)}: ${money(o.amount)} ${o.status==='accepted' ? '✓ تم الاتفاق' : ''}</div>`).join('');
+    n += '<div class="thread">' + t.map(o => `<div>${esc(o.name)}: ${money(o.amount)} ${o.status==='accepted' ? '✓ تم الاتفاق' : ''}</div>`).join('');
     if (open && last.uid !== me.uid && (seller || buyer === me.uid))
-      h += `<button onclick="accept(${last.id})">أقبل ${money(last.amount)}</button>`;
-    if (open && seller) h += counter(l.id, buyer, 'سعرك المقابل');
-    h += '</div>';
+      n += `<button onclick="accept(${last.id})">أقبل ${money(last.amount)}</button>`;
+    if (open && seller) n += counter(l.id, buyer, 'سعرك المقابل');
+    n += '</div>';
   }
-  if (open && !seller) h += counter(l.id, me.uid, 'اعرض سعرك');
-  return h + '</div>';
+  if (open && !seller) n += counter(l.id, me.uid, 'اعرض سعرك');
+  return `<tr class="${open ? '' : 'done'}"><td class="num">${esc(l.coord)}</td><td>${esc(l.owner_name)}</td><td>${money(l.price)}</td>
+    <td>${open ? 'معروضة' : 'انباعت'}</td><td>${esc(l.name)}</td></tr>` + (n ? `<tr class="neg"><td colspan="5">${n}</td></tr>` : '');
 }
 
 const counter = (land, buyer, label) =>
   `<input id="a${land}_${buyer}" type="number" min="1" placeholder="${label}"><button class="o" onclick="offer(${land},'${buyer}')">أرسل السعر</button>`;
 
-function reqCard(r){
-  return `<div class="plot"><div class="coord">${esc(r.land_no)}</div><div>${esc(r.full_name)}، ${esc(r.kind)}</div>
-    <small>${esc(r.name)}: ${STATUS[r.status]}</small>${tab==='ruler' && r.status==='pending'
-    ? `<div><button onclick="decide(${r.id},'approved')">قبول</button> <button class="o" onclick="decide(${r.id},'rejected')">رفض</button></div>` : ''}</div>`;
+function reqTable(arr, empty){
+  if (!arr.length) return `<p>${empty}</p>`;
+  const ruler = tab === 'ruler';
+  return `<div class="scroll"><table><tr><th>رقم الأرض</th><th>الاسم</th><th>النوع</th><th>الحساب</th><th>الحالة</th></tr>` +
+    arr.map(r => `<tr><td class="num">${esc(r.land_no)}</td><td>${esc(r.full_name)}</td><td>${esc(r.kind)}</td><td>${esc(r.name)}</td>
+      <td>${STATUS[r.status]}${ruler && r.status==='pending' ? `<div><button onclick="decide(${r.id},'approved')">قبول</button> <button class="o" onclick="decide(${r.id},'rejected')">رفض</button></div>` : ''}</td></tr>`).join('') + '</table></div>';
 }
 
 async function done(q){
